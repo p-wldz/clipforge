@@ -66,6 +66,8 @@ jobs:
         run: cd release && sha256sum *.tar.gz *.zip > SHA256SUMS
       - uses: softprops/action-gh-release@v2
         with:
+          name: Clipforge ${{ github.ref_name }}
+          generate_release_notes: true
           files: |
             release/*.tar.gz
             release/*.zip
