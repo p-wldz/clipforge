@@ -288,12 +288,15 @@ async function main() {
         (flags.has('--interactive') ||
           (!flags.has('--transcription') &&
             !flags.has('--sound-classifier') &&
+            !flags.has('--diarization') &&
             !all &&
             !flags.has('--yes') &&
             !flags.has('--dry-run'))) &&
         process.stdin.isTTY;
       let transcription = all || flags.has('--transcription');
+      let diarization = flags.has('--diarization');
       let soundClassifier = all || flags.has('--sound-classifier');
+      if (diarization) transcription = true;
       if (interactive) {
         const rl = createInterface({
           input: process.stdin,
@@ -312,6 +315,11 @@ async function main() {
             )
               .trim()
               .toLowerCase() === 'y';
+          diarization =
+            (await rl.question('Enable optional local speaker diarization (requires a pyannote token)? [y/N] '))
+              .trim()
+              .toLowerCase() === 'y';
+          if (diarization) transcription = true;
         } finally {
           rl.close();
         }
@@ -321,6 +329,7 @@ async function main() {
         | 'user';
       const report = await setupPlan(root, {
         transcription,
+        diarization,
         soundClassifier,
         scope,
       });

@@ -5,10 +5,11 @@ import { loadConfig } from './paths.js';
 export async function doctor(root: string) {
   const config = await loadConfig(root);
   const python = await detectPython();
-  const [ffmpeg, ffprobe, transcription, soundClassifier] = await Promise.all([
+  const [ffmpeg, ffprobe, transcription, diarization, soundClassifier] = await Promise.all([
     checkTool('ffmpeg'),
     checkTool('ffprobe'),
     checkTool(venvPython(root), ['-c', 'import faster_whisper; print("faster-whisper available")']),
+    checkTool(venvPython(root), ['-c', 'import pyannote.audio; print("pyannote available")']),
     checkTool(classifierPython(root), [
       '-c',
       'import torch, torchaudio, transformers;print("classifier ready")',
@@ -25,6 +26,7 @@ export async function doctor(root: string) {
       ffprobe,
       python: pythonTool,
       transcription,
+      diarization,
       soundClassifier,
       ...(await detectAgents()),
     },
@@ -33,6 +35,12 @@ export async function doctor(root: string) {
         enabled: config.transcription.enabled,
         installed: transcription.installed,
         setup: 'clipforge setup --transcription',
+      },
+      diarization: {
+        enabled: config.transcription.diarization ?? false,
+        installed: diarization.installed,
+        setup: 'clipforge setup --diarization',
+        tokenConfigured: Boolean(process.env.PYANNOTE_TOKEN),
       },
       soundClassifier: {
         enabled: config.soundClassifier.enabled,

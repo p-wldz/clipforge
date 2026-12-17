@@ -20,7 +20,7 @@ test('quality evaluation matches moments once and reports boundary error and dup
     version: 1,
     moments: [
       { id: 'first', clipId: 'clip', start: 10, end: 15 },
-      { id: 'missing', clipId: 'clip', start: 30, end: 35 },
+      { id: 'missing', clipId: 'clip', start: 30, end: 35, category: 'dialogue' },
     ],
   });
   const report = evaluateHighlights(fixture, [
@@ -35,6 +35,21 @@ test('quality evaluation matches moments once and reports boundary error and dup
   assert.equal(report.duplicateProposals, 1);
   assert.deepEqual(report.unmatchedExpectedIds, ['missing']);
   assert.deepEqual(report.unmatchedHighlightIds, ['match', 'false-positive']);
+  assert.deepEqual(report.byCategory, [
+    { category: 'unlabeled', expected: 1, matched: 1, recall: 1, unmatchedExpectedIds: [] },
+    { category: 'dialogue', expected: 1, matched: 0, recall: 0, unmatchedExpectedIds: ['missing'] },
+  ]);
+});
+
+test('quality evaluation rejects an empty category', () => {
+  assert.throws(
+    () =>
+      parseEvaluationFixture({
+        version: 1,
+        moments: [{ id: 'bad-category', clipId: 'clip', start: 1, end: 2, category: '  ' }],
+      }),
+    /Invalid evaluation moment/,
+  );
 });
 
 test('quality evaluation rejects malformed fixtures', () => {

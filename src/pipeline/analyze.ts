@@ -685,7 +685,7 @@ export async function analyze(
 }
 export function normalizeTranscript(
   data: unknown,
-): Array<{ start: number; end: number; text: string }> {
+): Array<{ start: number; end: number; text: string; speaker?: string }> {
   const raw =
     data && typeof data === 'object' && 'segments' in data
       ? (data as { segments: unknown }).segments
@@ -705,6 +705,10 @@ export function normalizeTranscript(
       !row.text.trim()
     )
       return [];
-    return [{ start: row.start, end: row.end, text: row.text.trim() }];
+    const speaker =
+      typeof row.speaker === 'string' && row.speaker.trim().length <= 80
+        ? row.speaker.trim()
+        : undefined;
+    return [{ start: row.start, end: row.end, text: row.text.trim(), ...(speaker ? { speaker } : {}) }];
   });
 }

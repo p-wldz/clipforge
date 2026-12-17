@@ -28,6 +28,7 @@ export async function transcribe(
         config.transcription.model ?? 'small',
         '--device',
         config.transcription.device ?? 'cpu',
+        ...(config.transcription.diarization ? ['--diarize'] : []),
       ],
       { timeoutMs: 30 * 60 * 1000, signal },
     );

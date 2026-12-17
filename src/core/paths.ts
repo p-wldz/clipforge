@@ -62,6 +62,8 @@ export interface Config {
     provider?: 'whisper-cli' | 'faster-whisper';
     model?: string;
     device?: 'cpu' | 'cuda' | 'auto';
+    /** Optional local pyannote pass; its access token stays in the environment. */
+    diarization?: boolean;
     command: string;
     args: string[];
   };
@@ -108,6 +110,7 @@ export const defaultConfig: Config = {
     provider: 'faster-whisper',
     model: 'small',
     device: 'cpu',
+    diarization: false,
     command: 'python',
     args: ['{input}', '--model', 'base', '--output_format', 'json', '--output_dir', '{outputDir}'],
   },

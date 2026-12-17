@@ -50,7 +50,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS highlights(id TEXT PRIMARY KEY,clip_id TEXT NOT NULL REFERENCES clips(id),start REAL NOT NULL,end REAL NOT NULL,title TEXT NOT NULL,description TEXT NOT NULL,score INTEGER NOT NULL,status TEXT NOT NULL CHECK(status IN ('pending_review','approved','rejected')),origin TEXT NOT NULL,created_at TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS idx_highlights_clip ON highlights(clip_id);
       CREATE TABLE IF NOT EXISTS clip_scans(id TEXT PRIMARY KEY,source_path TEXT NOT NULL,duration REAL,has_audio INTEGER,decision TEXT NOT NULL,reason TEXT,scanned_at TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS transcript_segments(id INTEGER PRIMARY KEY AUTOINCREMENT,clip_id TEXT NOT NULL REFERENCES clips(id),start REAL NOT NULL,end REAL NOT NULL,text TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS transcript_segments(id INTEGER PRIMARY KEY AUTOINCREMENT,clip_id TEXT NOT NULL REFERENCES clips(id),start REAL NOT NULL,end REAL NOT NULL,text TEXT NOT NULL,speaker TEXT);
       CREATE INDEX IF NOT EXISTS idx_segments_clip_start ON transcript_segments(clip_id,start);
       CREATE VIRTUAL TABLE IF NOT EXISTS transcript_search USING fts5(segment_id UNINDEXED,clip_id UNINDEXED,text);
       CREATE TABLE IF NOT EXISTS highlight_feedback(id INTEGER PRIMARY KEY AUTOINCREMENT,highlight_id TEXT NOT NULL REFERENCES highlights(id),rating INTEGER CHECK(rating BETWEEN 1 AND 5),category TEXT,notes TEXT NOT NULL DEFAULT '',favorite INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL);
@@ -78,6 +78,11 @@ export class Store {
     }>;
     if (!clipColumns.some((column) => column.name === 'source_revision'))
       this.db.exec('ALTER TABLE clips ADD COLUMN source_revision TEXT');
+    const transcriptColumns = this.db.prepare('PRAGMA table_info(transcript_segments)').all() as Array<{
+      name: string;
+    }>;
+    if (!transcriptColumns.some((column) => column.name === 'speaker'))
+      this.db.exec('ALTER TABLE transcript_segments ADD COLUMN speaker TEXT');
     if (!usageColumns.some((c) => c.name === 'cache_write_tokens'))
       this.db.exec('ALTER TABLE ai_usage ADD COLUMN cache_write_tokens INTEGER');
     if (!usageColumns.some((c) => c.name === 'image_count'))
@@ -615,20 +620,20 @@ export class Store {
   }
   saveTranscriptSegments(
     clipId: string,
-    segments: Array<{ start: number; end: number; text: string }>,
+    segments: Array<{ start: number; end: number; text: string; speaker?: string }>,
   ) {
     this.db.exec('BEGIN');
     try {
       this.db.prepare('DELETE FROM transcript_segments WHERE clip_id=?').run(clipId);
       this.db.prepare('DELETE FROM transcript_search WHERE clip_id=?').run(clipId);
       const insert = this.db.prepare(
-        'INSERT INTO transcript_segments(clip_id,start,end,text) VALUES(?,?,?,?)',
+        'INSERT INTO transcript_segments(clip_id,start,end,text,speaker) VALUES(?,?,?,?,?)',
       );
       const index = this.db.prepare(
         'INSERT INTO transcript_search(segment_id,clip_id,text) VALUES(?,?,?)',
       );
       for (const s of segments) {
-        const saved = insert.run(clipId, s.start, s.end, s.text);
+        const saved = insert.run(clipId, s.start, s.end, s.text, s.speaker ?? null);
         index.run(Number(saved.lastInsertRowid), clipId, s.text);
       }
       this.db.exec('COMMIT');
@@ -645,7 +650,7 @@ export class Store {
     const match = words.length === 1 ? `${words[0]}*` : `"${words.join(' ')}"`;
     return this.db
       .prepare(
-        `SELECT s.clip_id,c.source_path,s.start,s.end,s.text,
+        `SELECT s.clip_id,c.source_path,s.start,s.end,s.text,s.speaker,
           (SELECT group_concat(text, ' ') FROM transcript_segments context WHERE context.clip_id=s.clip_id AND context.start>=s.start-12 AND context.end<=s.end+12) AS context
          FROM transcript_search f JOIN transcript_segments s ON s.id=CAST(f.segment_id AS INTEGER) JOIN clips c ON c.id=s.clip_id
          WHERE transcript_search MATCH ? ORDER BY c.source_path,s.start LIMIT 200`,
@@ -656,6 +661,7 @@ export class Store {
       start: number;
       end: number;
       text: string;
+      speaker: string | null;
       context: string;
     }>;
   }
