@@ -8,7 +8,7 @@ import { loadConfig, saveConfig, workspaceDir } from './paths.js';
 
 export type Platform = 'win32' | 'darwin' | 'linux';
 export type InstallPlan = {
-  kind: 'ffmpeg' | 'transcription' | 'sound-classifier';
+  kind: 'ffmpeg' | 'transcription' | 'diarization' | 'sound-classifier';
   description: string;
   command: string;
   args: string[];
@@ -149,6 +149,7 @@ export async function setupPlan(
   options: {
     ffmpeg?: boolean;
     transcription?: boolean;
+    diarization?: boolean;
     soundClassifier?: boolean;
     scope?: ToolsScope;
   } = {},
@@ -212,6 +213,21 @@ export async function setupPlan(
           note: 'Models download on first transcription. Python package dependencies may need network access.',
         });
     }
+  }
+  if (options.diarization) {
+    const existing = await checkTool(venvPython(root, process.platform, options.scope), [
+      '-c',
+      'import pyannote.audio; print("ready")',
+    ]);
+    if (!existing.installed)
+      plans.push({
+        kind: 'diarization',
+        description: 'Install optional local pyannote speaker diarization in the Whisper environment',
+        command: venvPython(root, process.platform, options.scope),
+        args: [],
+        requiresElevation: false,
+        note: 'Requires PYANNOTE_TOKEN and accepted model terms at first analysis; the token is never saved in the workspace.',
+      });
   }
   if (options.soundClassifier) {
     const existing = await checkTool(classifierPython(root, process.platform, options.scope), [
@@ -349,6 +365,18 @@ export async function applySetup(
       };
       await saveConfig(root, config);
       log(`Transcription ready: ${device}, ${config.transcription.model}, ${python}`);
+    } else if (plan.kind === 'diarization') {
+      const python = venvPython(root, process.platform, choices.scope);
+      if (!(await checkTool(python, ['-c', 'import sys; print(sys.executable)'])).installed)
+        throw new Error('Set up local transcription before enabling diarization');
+      await run(python, ['-m', 'pip', 'install', 'pyannote.audio'], { timeoutMs: 30 * 60 * 1000 });
+      if (!(await checkTool(python, ['-c', 'import pyannote.audio; print("ready")'])).installed)
+        throw new Error('pyannote diarization verification failed after installation');
+      const config = await loadConfig(root);
+      config.toolsScope = choices.scope ?? config.toolsScope;
+      config.transcription = { ...config.transcription, enabled: true, diarization: true, command: python };
+      await saveConfig(root, config);
+      log('Local diarization ready; set PYANNOTE_TOKEN before analysis to load the gated model.');
     } else if (plan.kind === 'sound-classifier') {
       const python = classifierPython(root, process.platform, choices.scope);
       if (!(await checkTool(python, ['-c', 'import sys; print(sys.executable)'])).installed) {

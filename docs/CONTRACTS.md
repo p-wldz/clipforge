@@ -14,7 +14,7 @@
 - Deep Action receives the bounded selected frames as direct provider image inputs where the provider supports them. Its local `understanding/vision-input.json` records the requested attachment count, provider, transport and image paths for diagnosis; Contextual Editing consumes the resulting evidence and does not resend source frames.
 - `stage_artifacts` also stores `conversation-understanding` payloads. Conversation IDs, `utt-*` transcript IDs, and supplied event IDs are stable only within the associated clip artifact; relationships must reference those IDs, include evidence, confidence, and a reason. Transcripts remain unchanged.
 - `highlight_sets(context_key, cache_key)` and `highlight_set_items(...)` retain editing candidates per creative context. They never delete approved or rejected highlight rows.
-- `transcript_segments` has a workspace-local FTS5 index refreshed atomically with each transcript revision; normal search never returns superseded segment rows.
+- `transcript_segments` has a workspace-local FTS5 index refreshed atomically with each transcript revision; normal search never returns superseded segment rows. Optional local diarization may add opaque speaker labels, but never rewrites speech or invents speaker names.
 - `highlight_feedback` and `missed_moments` are user-owned annotations, separate from generated highlights and retained when AI candidates are regenerated.
 - `analysis_runs.owner` distinguishes `cli` and `dashboard` runs. A dashboard can clear only an abandoned dashboard record; starting a dashboard never mutates a running record, because another local dashboard process may still own it.
 

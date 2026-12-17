@@ -9,6 +9,8 @@ export type ExpectedMoment = {
   start: number;
   end: number;
   label?: string;
+  /** Stable bucket for comparing recall across moment types. */
+  category?: string;
 };
 export type EvaluationFixture = { version: 1; moments: ExpectedMoment[] };
 export const evaluationFixturePath = (root: string) =>
@@ -22,6 +24,7 @@ export const evaluationTemplate: EvaluationFixture = {
       start: 12.5,
       end: 18,
       label: 'Describe the complete moment to find',
+      category: 'dialogue',
     },
   ],
 };
@@ -54,7 +57,9 @@ export function parseEvaluationFixture(value: unknown): EvaluationFixture {
     if (
       !value.id.trim() ||
       !value.clipId.trim() ||
-      (value.label !== undefined && typeof value.label !== 'string')
+      (value.label !== undefined && typeof value.label !== 'string') ||
+      (value.category !== undefined &&
+        (typeof value.category !== 'string' || !value.category.trim() || value.category.length > 80))
     )
       throw new Error(`Invalid evaluation moment at index ${index}`);
     return { ...value };
@@ -119,6 +124,25 @@ export function evaluateHighlights(
   }
   const matched = matches.length;
   const predictions = highlights.length;
+  const byCategory = Object.entries(
+    fixture.moments.reduce<Record<string, ExpectedMoment[]>>((groups, moment) => {
+      const category = moment.category ?? 'unlabeled';
+      (groups[category] ??= []).push(moment);
+      return groups;
+    }, {}),
+  ).map(([category, moments]) => {
+    const matchedIds = new Set(
+      matches.filter((match) => moments.some((moment) => moment.id === match.expectedId)).map((match) => match.expectedId),
+    );
+    const matched = matchedIds.size;
+    return {
+      category,
+      expected: moments.length,
+      matched,
+      recall: Number((matched / moments.length).toFixed(4)),
+      unmatchedExpectedIds: moments.filter((moment) => !matchedIds.has(moment.id)).map((moment) => moment.id),
+    };
+  });
   return {
     version: 1,
     minIou,
@@ -140,6 +164,7 @@ export function evaluateHighlights(
       .filter((moment) => !matches.some((match) => match.expectedId === moment.id))
       .map((moment) => moment.id),
     unmatchedHighlightIds: [...remaining],
+    byCategory,
     matches,
   };
 }

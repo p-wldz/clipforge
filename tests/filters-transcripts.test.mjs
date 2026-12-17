@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { DatabaseSync } from 'node:sqlite';
 import { initWorkspace, loadConfig } from '../dist/core/paths.js';
 import { analyze, normalizeTranscript } from '../dist/pipeline/analyze.js';
 import { Store } from '../dist/core/db.js';
@@ -25,7 +26,7 @@ test('transcript timestamps normalize and search by phrase', async () => {
       });
       const segments = normalizeTranscript({
         segments: [
-          { start: 2, end: 4, text: 'Tank behind us!' },
+          { start: 2, end: 4, text: 'Tank behind us!', speaker: 'SPEAKER_00' },
           { start: 5, end: 7, text: 'Fire!' },
           { start: 8, end: 8, text: 'invalid' },
         ],
@@ -33,12 +34,33 @@ test('transcript timestamps normalize and search by phrase', async () => {
       assert.equal(segments.length, 2);
       db.saveTranscriptSegments('a', segments);
       assert.equal(db.searchTranscripts('TANK')[0].start, 2);
+      assert.equal(db.searchTranscripts('TANK')[0].speaker, 'SPEAKER_00');
       assert.equal(db.searchTranscripts('fire')[0].text, 'Fire!');
       assert.equal(db.searchTranscripts('tan')[0].text, 'Tank behind us!');
       assert.match(db.searchTranscripts('tank behind')[0].context, /Tank behind us/);
       assert.deepEqual(db.searchTranscripts('nonexistent'), []);
       db.saveTranscriptSegments('a', [{ start: 1, end: 2, text: 'New words' }]);
       assert.deepEqual(db.searchTranscripts('tank'), []);
+    } finally {
+      db.close();
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('legacy transcript schema migrates speaker labels atomically with the search index', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'cf-transcript-migration-'));
+  try {
+    await initWorkspace(root);
+    const legacy = new DatabaseSync(path.join(root, '.clipforge', 'state.sqlite'));
+    legacy.exec('CREATE TABLE transcript_segments(id INTEGER PRIMARY KEY AUTOINCREMENT,clip_id TEXT NOT NULL,start REAL NOT NULL,end REAL NOT NULL,text TEXT NOT NULL)');
+    legacy.close();
+    const db = new Store(root);
+    try {
+      db.upsertClip({ id: 'legacy', source_path: 'legacy.mp4', duration: 10, width: 640, height: 360, analyzed_at: new Date().toISOString(), transcript: null });
+      db.saveTranscriptSegments('legacy', [{ start: 1, end: 2, text: 'Over here', speaker: 'SPEAKER_01' }]);
+      assert.equal(db.searchTranscripts('over')[0].speaker, 'SPEAKER_01');
     } finally {
       db.close();
     }

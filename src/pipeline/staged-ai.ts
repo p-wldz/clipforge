@@ -310,7 +310,7 @@ export async function conversationUnderstanding(
   input: {
     clipId: string;
     duration: number;
-    transcript: Array<{ id: string; start: number; end: number; text: string }>;
+    transcript: Array<{ id: string; start: number; end: number; text: string; speaker?: string }>;
     events: Array<{ id: string; start: number; end: number; kind: string; detail: string }>;
     config: Config;
     runId?: string;

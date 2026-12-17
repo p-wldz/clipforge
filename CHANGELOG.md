@@ -7,6 +7,14 @@ semantic versioning; version tags are `v<package.json version>`.
 
 - No unreleased entries yet.
 
+## 0.17.0
+
+- Added per-category recall to the local highlight-quality benchmark, so manually labelled dialogue and gameplay moments can be evaluated independently.
+- Added optional, local pyannote diarization for faster-whisper transcripts. Speaker labels are opaque, remain local, and preserve the recognized speech unchanged.
+- Added a SQLite migration that retains speaker labels in transcript search and passes them to Conversation Understanding.
+- Added setup and doctor diagnostics for the optional diarization environment; tokens remain environment-only and diarization warnings never discard a successful transcript.
+- Updated the roadmap to reflect the shipped local transcription, timeline, and benchmark work.
+
 ## 0.16.0
 
 - Added a local quality benchmark for highlight proposals, including precision, recall, boundary-error, and duplicate metrics in the CLI and dashboard.
