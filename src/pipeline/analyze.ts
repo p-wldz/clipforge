@@ -22,6 +22,7 @@ import { suggestFilm } from '../agents/montage.js';
 import {
   baseUnderstanding,
   conversationUnderstanding,
+  contextualUnderstanding,
   profileFor,
   contexts,
   persistEditingSet,
@@ -451,6 +452,29 @@ export async function analyze(
               name,
             );
           }
+          let domainInterpretation;
+          if (deepAction && scopedContexts.domain.trim()) {
+            event('domain-understanding', `${name}: applying saved game context`, id, 'info', name);
+            try {
+              domainInterpretation = await contextualUnderstanding(root, db, {
+                clipId: id,
+                base: deepAction,
+                domain: scopedContexts.domain,
+                config,
+                runId,
+                signal: options.signal,
+              });
+              event('domain-understanding', `${name}: saved domain interpretation`, id, 'info', name);
+            } catch (e) {
+              event(
+                'domain-understanding',
+                `${name}: FAILED: ${(e as Error).message}; continuing without domain interpretation`,
+                id,
+                'warn',
+                name,
+              );
+            }
+          }
           const editingProfile = options.provider
             ? { provider: options.provider, model: config.agent.model }
             : profileFor(config, 'editing');
@@ -483,6 +507,7 @@ export async function analyze(
                 duration: meta.duration,
                 understanding: deepAction,
                 context: scopedContexts.editing || context,
+                domainInterpretation,
                 reviewObservations,
                 config: {
                   ...config,

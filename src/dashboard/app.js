@@ -105,6 +105,7 @@ let clips = [],
   selected = null,
   selectedHighlightIds = new Set(),
   settings = null,
+  projectContexts = null,
   inventory = null,
   mediaInventory = null,
   analysisRuns = [],
@@ -376,8 +377,12 @@ async function showHighlight(id) {
   const originalSource = `/media/${encodeURIComponent(h.clip_id)}`;
   const previewSource = browserPreviews.get(h.clip_id) || originalSource;
   const needsPreview = !/\.(mp4|webm)$/i.test(clipOf(h)?.source_path || '');
+  const heuristicWarning =
+    h.origin === 'heuristic'
+      ? '<div class="heuristic-warning" role="alert"><strong>Heuristic candidate — review required</strong><span>This was proposed from local signals, not a verified gameplay event. Watch the source and inspect the evidence timeline before approving.</span></div>'
+      : '';
   $('#review').innerHTML =
-    `<video id="review-player" src="/media/${encodeURIComponent(h.clip_id)}" controls preload="metadata"></video><h2>${safe(h.title)}</h2><p>${safe(h.description)}</p><div class="range-fields"><label>Start (seconds)<input id="review-start" type="number" step="0.1" min="0" value="${h.start}"></label><label>End (seconds)<input id="review-end" type="number" step="0.1" min="0" max="${clipOf(h)?.duration || 1000}" value="${h.end}"></label></div><div class="review-buttons"><button id="review-save" class="button-secondary">Save cut</button><button id="review-approve">Approve</button><button id="review-reject">Reject</button><button id="review-to-film" class="primary">Add to film →</button></div><div class="clip-meta"><span class="eyebrow">WHOLE CLIP AI ANALYSIS</span><h3>${safe(a?.title || 'Not yet analyzed')}</h3><p>${safe(a?.summary || a?.error || 'No summary available')}</p><div id="clip-editorial"></div><details><summary>AI evidence, story and reasoning</summary><div id="clip-story"></div></details><details><summary>LLM request and raw response (technical)</summary><pre id="clip-raw" class="log">Loading...</pre></details></div>`;
+    `<video id="review-player" src="/media/${encodeURIComponent(h.clip_id)}" controls preload="metadata"></video><h2>${safe(h.title)}</h2><p>${safe(h.description)}</p>${heuristicWarning}<div class="quick-rating"><span>Rate this candidate</span>${[1, 2, 3, 4, 5].map((rating) => `<button class="button-secondary" data-quick-rating="${rating}" aria-label="Rate ${rating} out of 5">${rating}★</button>`).join('')}</div><div class="range-fields"><label>Start (seconds)<input id="review-start" type="number" step="0.1" min="0" value="${h.start}"></label><label>End (seconds)<input id="review-end" type="number" step="0.1" min="0" max="${clipOf(h)?.duration || 1000}" value="${h.end}"></label></div><div class="review-buttons"><button id="review-save" class="button-secondary">Save cut</button><button id="review-approve">Approve</button><button id="review-reject">Reject</button><button id="review-to-film" class="primary">Add to film →</button></div><div class="clip-meta"><span class="eyebrow">WHOLE CLIP AI ANALYSIS</span><h3>${safe(a?.title || 'Not yet analyzed')}</h3><p>${safe(a?.summary || a?.error || 'No summary available')}</p><div id="clip-editorial"></div><details><summary>AI evidence, story and reasoning</summary><div id="clip-story"></div></details><details><summary>LLM request and raw response (technical)</summary><pre id="clip-raw" class="log">Loading...</pre></details></div>`;
   $('#review-player').src = previewSource;
   if (needsPreview) {
     $('#review-player').insertAdjacentHTML(
@@ -520,6 +525,15 @@ async function showHighlight(id) {
           .join('\n')
       : 'No feedback yet.';
   };
+  $$('[data-quick-rating]').forEach((button) =>
+    (button.onclick = async () => {
+      await send(`/api/highlights/${encodeURIComponent(h.id)}/feedback`, 'POST', {
+        rating: Number(button.dataset.quickRating),
+      });
+      await renderFeedback();
+      notify('Rating saved');
+    }),
+  );
   $('#feedback-save').onclick = async () => {
     try {
       await clickTask($('#feedback-save'), 'Saving...', async () => {
@@ -1261,6 +1275,8 @@ async function loadSettings() {
   $('#ctx-focus').value = c.project.focus;
   $('#ctx-description').value = c.project.description;
   $('#ctx-content').value = settings.context;
+  projectContexts = await api('/api/contexts');
+  $('#domain-context').value = projectContexts.domain;
   $('#analysis-provider').value = c.aiStages?.clipAnalysis?.provider || c.agent.provider;
   updateProviderHelp();
   await loadInventory();
@@ -1282,6 +1298,26 @@ $('#save-creative').onclick = async () => {
   } finally {
     busy($('#save-creative'), false);
   }
+};
+const gameContextPresets = {
+  generic: 'Generic gameplay recording. Treat visual and audio signals as evidence only, not verified game events. Describe observable setup, action, outcome and reaction; retain uncertainty when the outcome is not visible.',
+  'hell-let-loose': 'Hell Let Loose is a World War II tactical combined-arms shooter built around squads, roles, communication and sector control. Relevant moments can include coordinated attacks, defense, revives, vehicles, artillery, objective capture or loss, and squad communication. Do not infer a kill, capture, or match outcome unless visible evidence supports it.',
+  cs2: 'Counter-Strike 2 is a round-based tactical shooter. Relevant moments can include a plant or defuse, a clutch, a multi-kill, utility use, an economy swing, a round win or loss, and team communication. Do not infer eliminations, a bomb event, or a round result unless visible or other supplied evidence supports it.',
+};
+$('#apply-game-context').onclick = () => {
+  const preset = $('#game-context-preset').value;
+  if (!preset) return notify('Choose a starting profile first');
+  $('#domain-context').value = gameContextPresets[preset];
+  notify('Profile applied; edit it freely before saving');
+};
+$('#save-game-context').onclick = async () => {
+  try {
+    await clickTask($('#save-game-context'), 'Saving...', async () => {
+      projectContexts = { ...projectContexts, domain: $('#domain-context').value };
+      await send('/api/contexts', 'PUT', projectContexts);
+      notify('Game context saved');
+    });
+  } catch {}
 };
 function modelOptions(provider, selectedModel = '') {
   const entry = inventory?.providers?.[provider];
