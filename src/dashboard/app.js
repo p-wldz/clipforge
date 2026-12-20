@@ -105,6 +105,7 @@ let clips = [],
   selected = null,
   selectedHighlightIds = new Set(),
   settings = null,
+  projectContexts = null,
   inventory = null,
   mediaInventory = null,
   analysisRuns = [],
@@ -376,8 +377,12 @@ async function showHighlight(id) {
   const originalSource = `/media/${encodeURIComponent(h.clip_id)}`;
   const previewSource = browserPreviews.get(h.clip_id) || originalSource;
   const needsPreview = !/\.(mp4|webm)$/i.test(clipOf(h)?.source_path || '');
+  const heuristicWarning =
+    h.origin === 'heuristic'
+      ? '<div class="heuristic-warning" role="alert"><strong>Heuristic candidate — review required</strong><span>This was proposed from local signals, not a verified gameplay event. Watch the source and inspect the evidence timeline before approving.</span></div>'
+      : '';
   $('#review').innerHTML =
-    `<video id="review-player" src="/media/${encodeURIComponent(h.clip_id)}" controls preload="metadata"></video><h2>${safe(h.title)}</h2><p>${safe(h.description)}</p><div class="range-fields"><label>Start (seconds)<input id="review-start" type="number" step="0.1" min="0" value="${h.start}"></label><label>End (seconds)<input id="review-end" type="number" step="0.1" min="0" max="${clipOf(h)?.duration || 1000}" value="${h.end}"></label></div><div class="review-buttons"><button id="review-save" class="button-secondary">Save cut</button><button id="review-approve">Approve</button><button id="review-reject">Reject</button><button id="review-to-film" class="primary">Add to film →</button></div><div class="clip-meta"><span class="eyebrow">WHOLE CLIP AI ANALYSIS</span><h3>${safe(a?.title || 'Not yet analyzed')}</h3><p>${safe(a?.summary || a?.error || 'No summary available')}</p><div id="clip-editorial"></div><details><summary>AI evidence, story and reasoning</summary><div id="clip-story"></div></details><details><summary>LLM request and raw response (technical)</summary><pre id="clip-raw" class="log">Loading...</pre></details></div>`;
+    `<video id="review-player" src="/media/${encodeURIComponent(h.clip_id)}" controls preload="metadata"></video><h2>${safe(h.title)}</h2><p>${safe(h.description)}</p>${heuristicWarning}<div class="quick-rating"><span>Rate this candidate</span>${[1, 2, 3, 4, 5].map((rating) => `<button class="button-secondary" data-quick-rating="${rating}" aria-label="Rate ${rating} out of 5">${rating}★</button>`).join('')}</div><div class="range-fields"><label>Start (seconds)<input id="review-start" type="number" step="0.1" min="0" value="${h.start}"></label><label>End (seconds)<input id="review-end" type="number" step="0.1" min="0" max="${clipOf(h)?.duration || 1000}" value="${h.end}"></label></div><div class="review-buttons"><button id="review-save" class="button-secondary">Save cut</button><button id="review-approve">Approve</button><button id="review-reject">Reject</button><button id="review-to-film" class="primary">Add to film →</button></div><div class="clip-meta"><span class="eyebrow">WHOLE CLIP AI ANALYSIS</span><h3>${safe(a?.title || 'Not yet analyzed')}</h3><p>${safe(a?.summary || a?.error || 'No summary available')}</p><div id="clip-editorial"></div><details><summary>AI evidence, story and reasoning</summary><div id="clip-story"></div></details><details><summary>LLM request and raw response (technical)</summary><pre id="clip-raw" class="log">Loading...</pre></details></div>`;
   $('#review-player').src = previewSource;
   if (needsPreview) {
     $('#review-player').insertAdjacentHTML(
@@ -406,6 +411,33 @@ async function showHighlight(id) {
     'afterend',
     '<details class="clip-meta"><summary>Conversation understanding</summary><div id="clip-conversations" class="cards-list">Loading…</div></details><details class="clip-meta"><summary>Detected sound events</summary><p class="muted little">Rough AudioSet estimates, not verified gameplay events.</p><div id="clip-sound-events" class="muted little">Loading…</div></details>',
   );
+  $('#clip-editorial').insertAdjacentHTML(
+    'afterend',
+    '<details class="clip-meta"><summary>Local evidence timeline</summary><p class="muted little">Signals are local evidence, not verified gameplay events. Click a marker to seek.</p><div id="clip-evidence" class="evidence-timeline muted little">Loading...</div></details>',
+  );
+  api(`/api/evidence/${encodeURIComponent(h.clip_id)}`)
+    .then(({ duration, signals }) => {
+      const labels = {
+        audio_activity: 'Audio activity', volume_peak: 'Volume peak', speech: 'Speech',
+        sound_event: 'Sound event', scene_change: 'Scene change', visual_activity: 'Visual change',
+      };
+      const valid = signals.filter((signal) =>
+        typeof signal?.start === 'number' && typeof signal?.end === 'number' && signal.end >= signal.start,
+      );
+      $('#clip-evidence').innerHTML = valid.length
+        ? `<div class="evidence-track">${valid.map((signal) => {
+            const source = labels[signal.source] ? signal.source : 'audio_activity';
+            const start = Math.max(0, Math.min(100, (signal.start / duration) * 100));
+            const width = Math.max(1, Math.min(100 - start, ((signal.end - signal.start) / duration) * 100));
+            return `<button class="evidence-marker ${source}" data-evidence-at="${signal.start}" style="left:${start}%;width:${width}%" title="${labels[source]} · ${seconds(signal.start)}–${seconds(signal.end)}"></button>`;
+          }).join('')}</div><div class="evidence-legend">${[...new Set(valid.map((signal) => signal.source).filter((source) => labels[source]))].map((source) => `<span class="evidence-key ${source}">${labels[source]}</span>`).join('')}</div>`
+        : 'No local evidence signals were recorded for this clip.';
+      $$('[data-evidence-at]').forEach((marker) => (marker.onclick = () => {
+        $('#review-player').currentTime = Number(marker.dataset.evidenceAt);
+        $('#review-player').play().catch(() => {});
+      }));
+    })
+    .catch((error) => ($('#clip-evidence').textContent = error.message));
   api(`/api/sound-events/${encodeURIComponent(h.clip_id)}`)
     .then((events) => {
       $('#clip-sound-events').textContent = events.length
@@ -493,6 +525,15 @@ async function showHighlight(id) {
           .join('\n')
       : 'No feedback yet.';
   };
+  $$('[data-quick-rating]').forEach((button) =>
+    (button.onclick = async () => {
+      await send(`/api/highlights/${encodeURIComponent(h.id)}/feedback`, 'POST', {
+        rating: Number(button.dataset.quickRating),
+      });
+      await renderFeedback();
+      notify('Rating saved');
+    }),
+  );
   $('#feedback-save').onclick = async () => {
     try {
       await clickTask($('#feedback-save'), 'Saving...', async () => {
@@ -1234,6 +1275,8 @@ async function loadSettings() {
   $('#ctx-focus').value = c.project.focus;
   $('#ctx-description').value = c.project.description;
   $('#ctx-content').value = settings.context;
+  projectContexts = await api('/api/contexts');
+  $('#domain-context').value = projectContexts.domain;
   $('#analysis-provider').value = c.aiStages?.clipAnalysis?.provider || c.agent.provider;
   updateProviderHelp();
   await loadInventory();
@@ -1255,6 +1298,32 @@ $('#save-creative').onclick = async () => {
   } finally {
     busy($('#save-creative'), false);
   }
+};
+const gameContextPresets = {
+  generic: 'Generic gameplay recording. Treat visual and audio signals as evidence only, not verified game events. Describe observable setup, action, outcome and reaction; retain uncertainty when the outcome is not visible.',
+  'hell-let-loose': 'Hell Let Loose is a World War II tactical combined-arms shooter built around squads, roles, communication and sector control. Relevant moments can include coordinated attacks, defense, revives, vehicles, artillery, objective capture or loss, and squad communication. Do not infer a kill, capture, or match outcome unless visible evidence supports it.',
+  cs2: 'Counter-Strike 2 is a round-based tactical shooter. Relevant moments can include a plant or defuse, a clutch, a multi-kill, utility use, an economy swing, a round win or loss, and team communication. Do not infer eliminations, a bomb event, or a round result unless visible or other supplied evidence supports it.',
+  valorant: 'Valorant is a round-based tactical shooter with agents, abilities and a Spike objective. Relevant moments can include a plant or defuse, clutch, multi-kill, ability combination, round swing, and team communication. Do not infer a kill, Spike event, ability effect, or round result unless visible or other supplied evidence supports it.',
+  'apex-legends': 'Apex Legends is a squad battle-royale shooter focused on survival, positioning, legends, loot, revives and the shrinking ring. Relevant moments can include a coordinated fight, clutch revive, escape, final-circle decision, or team communication. Do not infer a knock, elimination, champion result, or revive unless evidence supports it.',
+  fortnite: 'Fortnite is a battle-royale game where combat, movement, building or Zero Build positioning, loot and survival can matter. Relevant moments can include a build fight, clutch, rotation, team coordination, or match-ending sequence. Do not infer eliminations, placement, or a victory unless evidence supports it.',
+  'league-of-legends': 'League of Legends is a team strategy game with lanes, champions, objectives, team fights, towers, dragons, Baron and a Nexus. Relevant moments can include a coordinated team fight, objective contest, outplay, comeback, or decisive push. Do not infer kills, objectives, or match result unless visible evidence supports it.',
+  minecraft: 'Minecraft recordings may contain survival, building, exploration, PvP or cooperative play. Relevant moments can include a construction reveal, risky exploration, successful recovery, funny interaction, discovery, or coordinated task. Do not infer an item, achievement, death, or game state unless evidence supports it.',
+  'gta-rp': 'GTA RP recordings are player-driven roleplay with dialogue, character interactions, pursuits, incidents and emergent story beats. Relevant moments can include a setup, escalation, negotiation, chase, reaction, or payoff. Preserve dialogue context and do not infer motives, crimes, character identity, or outcomes without supplied evidence.',
+};
+$('#apply-game-context').onclick = () => {
+  const preset = $('#game-context-preset').value;
+  if (!preset) return notify('Choose a starting profile first');
+  $('#domain-context').value = gameContextPresets[preset];
+  notify('Profile applied; edit it freely before saving');
+};
+$('#save-game-context').onclick = async () => {
+  try {
+    await clickTask($('#save-game-context'), 'Saving...', async () => {
+      projectContexts = { ...projectContexts, domain: $('#domain-context').value };
+      await send('/api/contexts', 'PUT', projectContexts);
+      notify('Game context saved');
+    });
+  } catch {}
 };
 function modelOptions(provider, selectedModel = '') {
   const entry = inventory?.providers?.[provider];

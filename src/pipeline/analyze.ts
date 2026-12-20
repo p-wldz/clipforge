@@ -4,7 +4,15 @@ import { createHash } from 'node:crypto';
 import { Store, type Highlight } from '../core/db.js';
 import { stableId, artifactDir, loadConfig, newId, sourceRevision } from '../core/paths.js';
 import { isAnalysisProvider } from '../core/providers.js';
-import { probe, frames, audioEvents, saveJson, sceneChanges } from './media.js';
+import {
+  probe,
+  frames,
+  audioEvents,
+  saveJson,
+  sceneChanges,
+  visualActivity,
+  sampleVisualActivity,
+} from './media.js';
 import { candidates, padCandidateBoundary, type CandidateSignal } from './highlights.js';
 import { classifySound } from './sound-classifier.js';
 import { inspectAudio } from './audio-signals.js';
@@ -14,6 +22,7 @@ import { suggestFilm } from '../agents/montage.js';
 import {
   baseUnderstanding,
   conversationUnderstanding,
+  contextualUnderstanding,
   profileFor,
   contexts,
   persistEditingSet,
@@ -207,9 +216,17 @@ export async function analyze(
         if (stageErrors.some((x) => x.stage === 'transcription'))
           await rm(path.join(folder, 'transcript.json'), { force: true }).catch(() => {});
         const segments = normalizeTranscript(transcript);
+        event('visual-activity', `${name}: detecting local visual changes`, id, 'info', name);
+        const visual = await optionalStage(
+          'visual-activity',
+          () => visualActivity(full, options.signal),
+          [],
+        );
+        await saveJson(path.join(folder, 'visual-activity.json'), visual);
+        const focusTimestamps = sampleVisualActivity(visual);
         event(
           'frames',
-          `${name}: extracting screenshots every ${config.analysis.frameIntervalSeconds}s`,
+          `${name}: extracting screenshots with ${focusTimestamps.length} visual-evidence samples`,
           id,
           'info',
           name,
@@ -221,6 +238,7 @@ export async function analyze(
           meta.duration,
           config.analysis.imageMaxWidth ?? 640,
           options.signal,
+          focusTimestamps,
         );
         const pics = frameSamples.map((sample) => sample.path);
         db.upsertClip({
@@ -267,11 +285,17 @@ export async function analyze(
           end: Math.min(meta.duration, scene.at + 4),
           source: 'scene_change',
         }));
+        const visualWindows: CandidateSignal[] = visual.map((observation) => ({
+          start: Math.max(0, observation.at - 3),
+          end: Math.min(meta.duration, observation.at + 4),
+          source: 'visual_activity',
+        }));
         const candidateSignals: CandidateSignal[] = [
           ...classifiedWindows,
           ...signalWindows,
           ...transcriptWindows,
           ...sceneWindows,
+          ...visualWindows,
           ...activity.map((window) => ({ ...window, source: 'audio_activity' as const })),
         ];
         await saveJson(path.join(folder, 'candidate-signals.json'), candidateSignals);
@@ -301,6 +325,7 @@ export async function analyze(
             transcript: segments,
             soundEvents: classified,
             audioSignals: audioSignals.events,
+            visualActivity: visual,
           };
           // Feedback calibrates creative selection only. It is deliberately excluded from
           // conversation/deep-action input so it cannot turn a user preference into media fact.
@@ -311,7 +336,13 @@ export async function analyze(
             meta.duration,
             config.analysis.frameIntervalSeconds,
             max,
-            [...classified, ...audioSignals.events, ...segments],
+            [
+              ...classified,
+              ...audioSignals.events,
+              ...segments,
+              ...visual.map(({ at }) => ({ start: at, end: at })),
+            ],
+            frameSamples.map((sample) => sample.timestamp),
           );
           const selectedFrameTimestamps = new Map(
             frameSamples.map((sample) => [sample.path, sample.timestamp]),
@@ -421,6 +452,29 @@ export async function analyze(
               name,
             );
           }
+          let domainInterpretation;
+          if (deepAction && scopedContexts.domain.trim()) {
+            event('domain-understanding', `${name}: applying saved game context`, id, 'info', name);
+            try {
+              domainInterpretation = await contextualUnderstanding(root, db, {
+                clipId: id,
+                base: deepAction,
+                domain: scopedContexts.domain,
+                config,
+                runId,
+                signal: options.signal,
+              });
+              event('domain-understanding', `${name}: saved domain interpretation`, id, 'info', name);
+            } catch (e) {
+              event(
+                'domain-understanding',
+                `${name}: FAILED: ${(e as Error).message}; continuing without domain interpretation`,
+                id,
+                'warn',
+                name,
+              );
+            }
+          }
           const editingProfile = options.provider
             ? { provider: options.provider, model: config.agent.model }
             : profileFor(config, 'editing');
@@ -453,6 +507,7 @@ export async function analyze(
                 duration: meta.duration,
                 understanding: deepAction,
                 context: scopedContexts.editing || context,
+                domainInterpretation,
                 reviewObservations,
                 config: {
                   ...config,

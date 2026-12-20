@@ -72,3 +72,8 @@ test('image selection prefers events, preserves ends and budget', () => {
   assert.ok(selected.includes(frames[7]));
   assert.ok(selected.includes(frames[14]));
 });
+test('image selection uses actual frame timestamps for bounded long clips', () => {
+  const frames = ['first.jpg', 'middle.jpg', 'last.jpg'];
+  const selected = selectFrames(frames, 300, 10, 3, [{ start: 290 }], [5, 150, 295]);
+  assert.ok(selected.includes('last.jpg'));
+});

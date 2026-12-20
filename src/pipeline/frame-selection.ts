@@ -5,13 +5,20 @@ export function selectFrames(
   interval: number,
   limit: number,
   events: Array<{ start: number; end?: number }>,
+  timestamps?: number[],
 ): string[] {
   if (frames.length <= limit) return frames;
   const candidates = new Set<number>();
   // Start and end preserve establishing shots and reactions.
   candidates.add(0);
   if (limit > 1) candidates.add(frames.length - 1);
-  const safe = (t: number) => Math.max(0, Math.min(frames.length - 1, Math.floor(t / interval)));
+  const safe = (t: number) => {
+    if (!timestamps?.length) return Math.max(0, Math.min(frames.length - 1, Math.floor(t / interval)));
+    let closest = 0;
+    for (let i = 1; i < timestamps.length; i++)
+      if (Math.abs(timestamps[i]! - t) < Math.abs(timestamps[closest]! - t)) closest = i;
+    return closest;
+  };
   const scored = new Map<number, number>();
   for (const e of events) {
     if (!Number.isFinite(e.start)) continue;

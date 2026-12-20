@@ -1,7 +1,7 @@
 # Contracts and invariants
 
 ## Workspace
-`.clipforge/config.json` is JSON version 1. Paths `clips/` and `.clipforge/` are relative to workspace unless absolute. `artifacts/<stable clip id>/` stores metadata, frames, audio-activity, audio-signals, scene-changes, candidate-signals, optional transcript and highlight proposals. Scene changes, volume peaks, speech windows, and classifier events are local evidence only, never verified gameplay events. A source video's ID is a SHA-256 of its resolved absolute path, truncated to 16 hex digits; moving source invalidates path identity. A separate local source revision derives from resolved path, byte size, and modification time; a changed revision invalidates generated artifacts and candidates while preserving user feedback as review observations.
+`.clipforge/config.json` is JSON version 1. Paths `clips/` and `.clipforge/` are relative to workspace unless absolute. `artifacts/<stable clip id>/` stores metadata, frames, audio-activity, audio-signals, scene-changes, visual-activity, candidate-signals, optional transcript and highlight proposals. Scene changes, low-threshold visual-change observations, volume peaks, speech windows, and classifier events are local evidence only, never verified gameplay events. A source video's ID is a SHA-256 of its resolved absolute path, truncated to 16 hex digits; moving source invalidates path identity. A separate local source revision derives from resolved path, byte size, and modification time; a changed revision invalidates generated artifacts and candidates while preserving user feedback as review observations.
 
 ## AI providers
 `codex` and `claude` use an explicitly installed, signed-in OS client. `deepseek`, `openai`, and `anthropic` use only their explicit environment keys (`DEEPSEEK_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`); keys are never persisted in workspace configuration. Provider support and authentication mode are defined in `src/core/providers.ts`; a provider catalog is not proof of access, so a real smoke test remains required.
@@ -30,6 +30,7 @@ For AI-derived highlights, an included Deep Action's saved interval must include
 - `GET /api/clips`
 - `GET /api/evaluation` returns the local benchmark report when `.clipforge/evaluation.json` is configured; `POST /api/evaluation/init` explicitly creates its editable template and never overwrites one; `POST /api/evaluation/moments` appends one manually labeled, range-validated expected moment for an indexed clip.
 - `GET /api/highlights`
+- `GET /api/evidence/:clipId` returns recorded local candidate signals for the clip timeline; each signal is evidence only, not a verified gameplay event.
 - `PATCH /api/highlights/:id` keys start/end/title/description/status
 - `GET /api/projects`
 - `POST /api/projects` `{name, highlightIds}` with *approved* IDs
