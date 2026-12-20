@@ -9,6 +9,16 @@ semantic versioning; version tags are `v<package.json version>`.
 - Added a manual, non-publishing release preflight that verifies the selected version, full CI gate, and portable archives on the release runner matrix before a tag is created.
 - Added automated Release Please release PRs and Conventional Commit validation for release notes and semantic versioning.
 
+## [0.18.0](https://github.com/p-wldz/clipforge/compare/v0.17.0...v0.18.0) (2026-12-20)
+
+
+### Features
+
+* **analysis:** add bounded visual evidence sampling ([3b5dd24](https://github.com/p-wldz/clipforge/commit/3b5dd24dfbf588635cbe627f9a41025421c31604))
+* **contexts:** add more game presets ([823f9ad](https://github.com/p-wldz/clipforge/commit/823f9adf511c7ac885e7dbf322e1505c318553f7))
+* **dashboard:** show local evidence timeline ([77bb920](https://github.com/p-wldz/clipforge/commit/77bb9208dcd87d14688601f4949d3db001f70b1a))
+* **review:** add ratings and game context presets ([7a86685](https://github.com/p-wldz/clipforge/commit/7a866854601a83b4dcecf8cd03a1323f276f1823))
+
 ## [0.17.0](https://github.com/p-wldz/clipforge/compare/v0.16.0...v0.17.0) (2026-12-20)
 
 
