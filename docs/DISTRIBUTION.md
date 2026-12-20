@@ -4,8 +4,9 @@
 
 Publish the Node package to npm as the primary developer installation, and publish
 versioned, checksummed platform archives on GitHub Releases as the no-Node-runtime
-installation path. Start with the three supported desktop targets: macOS (arm64 and
-x64), Linux (x64), and Windows (x64). Build each archive from the same tagged commit
+installation path. The current hosted-runner release workflow produces macOS (x64),
+Linux (x64), and Windows (x64) archives. macOS arm64 archives are temporarily paused
+because GitHub-hosted Apple Silicon runner capacity has prevented releases. Build each archive from the same tagged commit
 as the npm package.
 
 The executable artifact should use Node's built-in Single Executable Application
@@ -87,6 +88,13 @@ See [RELEASING.md](RELEASING.md) for the executable pre-tag and post-publication
   dependent publish job generates the single combined `SHA256SUMS` file and
   attaches every asset, avoiding concurrent release-asset updates. Build jobs
   have read-only repository permissions; only that final job can write assets.
+  Its macOS job explicitly uses `macos-15-intel`, rather than `macos-latest`, to
+  avoid Apple Silicon hosted-runner capacity failures. Consequently, the current
+  macOS archive is x64 only.
+- `.github/workflows/release-preflight.yml` is a manual, non-publishing release
+  gate. Before a tag is created, it checks the entered version against
+  `package.json`, runs the full CI gate, and creates and smoke-tests each archive
+  on the same runner matrix used by the publishing workflow.
 
 ## Non-goals for the first publication
 

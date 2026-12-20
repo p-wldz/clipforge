@@ -1,0 +1,36 @@
+name: Release preflight
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Version tag intended for the next release (for example, v0.17.1)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Keep this identical to the archive release matrix so preflight proves
+        # the runners and archive format that the tag will actually use.
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.16.0
+          cache: npm
+      - run: npm ci
+      - run: npm run release:version:check
+      - run: npm run ci
+      - run: npm run release:archive
+      - run: npm run release:archive:check

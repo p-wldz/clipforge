@@ -18,7 +18,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # macos-latest targets an Apple Silicon hosted runner, which has repeatedly
+        # been unavailable during releases. Keep releases publishable on Intel Macs
+        # until ARM64 hosted-runner capacity is reliable again.
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
