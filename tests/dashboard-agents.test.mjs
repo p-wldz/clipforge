@@ -177,6 +177,8 @@ test('dashboard keeps media discovery separate from the AI model inventory and c
   assert.match(app, /Heuristic candidate — review required/);
   assert.match(app, /data-quick-rating/);
   assert.match(app, /gameContextPresets/);
+  assert.match(app, /apex-legends/);
+  assert.match(app, /league-of-legends/);
   assert.match(app, /!mediaInventory\?\.files\.length/);
   assert.match(app, /No AI is selected[\s\S]*Start without AI\?/);
 });
