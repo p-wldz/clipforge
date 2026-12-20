@@ -406,6 +406,33 @@ async function showHighlight(id) {
     'afterend',
     '<details class="clip-meta"><summary>Conversation understanding</summary><div id="clip-conversations" class="cards-list">Loading…</div></details><details class="clip-meta"><summary>Detected sound events</summary><p class="muted little">Rough AudioSet estimates, not verified gameplay events.</p><div id="clip-sound-events" class="muted little">Loading…</div></details>',
   );
+  $('#clip-editorial').insertAdjacentHTML(
+    'afterend',
+    '<details class="clip-meta"><summary>Local evidence timeline</summary><p class="muted little">Signals are local evidence, not verified gameplay events. Click a marker to seek.</p><div id="clip-evidence" class="evidence-timeline muted little">Loading...</div></details>',
+  );
+  api(`/api/evidence/${encodeURIComponent(h.clip_id)}`)
+    .then(({ duration, signals }) => {
+      const labels = {
+        audio_activity: 'Audio activity', volume_peak: 'Volume peak', speech: 'Speech',
+        sound_event: 'Sound event', scene_change: 'Scene change', visual_activity: 'Visual change',
+      };
+      const valid = signals.filter((signal) =>
+        typeof signal?.start === 'number' && typeof signal?.end === 'number' && signal.end >= signal.start,
+      );
+      $('#clip-evidence').innerHTML = valid.length
+        ? `<div class="evidence-track">${valid.map((signal) => {
+            const source = labels[signal.source] ? signal.source : 'audio_activity';
+            const start = Math.max(0, Math.min(100, (signal.start / duration) * 100));
+            const width = Math.max(1, Math.min(100 - start, ((signal.end - signal.start) / duration) * 100));
+            return `<button class="evidence-marker ${source}" data-evidence-at="${signal.start}" style="left:${start}%;width:${width}%" title="${labels[source]} · ${seconds(signal.start)}–${seconds(signal.end)}"></button>`;
+          }).join('')}</div><div class="evidence-legend">${[...new Set(valid.map((signal) => signal.source).filter((source) => labels[source]))].map((source) => `<span class="evidence-key ${source}">${labels[source]}</span>`).join('')}</div>`
+        : 'No local evidence signals were recorded for this clip.';
+      $$('[data-evidence-at]').forEach((marker) => (marker.onclick = () => {
+        $('#review-player').currentTime = Number(marker.dataset.evidenceAt);
+        $('#review-player').play().catch(() => {});
+      }));
+    })
+    .catch((error) => ($('#clip-evidence').textContent = error.message));
   api(`/api/sound-events/${encodeURIComponent(h.clip_id)}`)
     .then((events) => {
       $('#clip-sound-events').textContent = events.length

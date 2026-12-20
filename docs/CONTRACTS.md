@@ -30,6 +30,7 @@ For AI-derived highlights, an included Deep Action's saved interval must include
 - `GET /api/clips`
 - `GET /api/evaluation` returns the local benchmark report when `.clipforge/evaluation.json` is configured; `POST /api/evaluation/init` explicitly creates its editable template and never overwrites one; `POST /api/evaluation/moments` appends one manually labeled, range-validated expected moment for an indexed clip.
 - `GET /api/highlights`
+- `GET /api/evidence/:clipId` returns recorded local candidate signals for the clip timeline; each signal is evidence only, not a verified gameplay event.
 - `PATCH /api/highlights/:id` keys start/end/title/description/status
 - `GET /api/projects`
 - `POST /api/projects` `{name, highlightIds}` with *approved* IDs

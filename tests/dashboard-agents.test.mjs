@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
-import { initWorkspace, loadConfig, saveConfig } from '../dist/core/paths.js';
+import { artifactDir, initWorkspace, loadConfig, saveConfig } from '../dist/core/paths.js';
 import { Store } from '../dist/core/db.js';
 import { startServer } from '../dist/server.js';
 
@@ -173,8 +173,47 @@ test('dashboard keeps media discovery separate from the AI model inventory and c
   assert.match(app, /unmatchedExpectedIds/);
   assert.match(app, /cfg-sound-confidence/);
   assert.match(app, /clip-sound-events/);
+  assert.match(app, /clip-evidence/);
   assert.match(app, /!mediaInventory\?\.files\.length/);
   assert.match(app, /No AI is selected[\s\S]*Start without AI\?/);
+});
+
+test('dashboard exposes only the selected clip local evidence signals', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'clipforge-evidence-'));
+  await initWorkspace(dir);
+  const db = new Store(dir);
+  db.upsertClip({
+    id: 'clip',
+    source_path: 'fixture.mp4',
+    duration: 20,
+    width: 1,
+    height: 1,
+    analyzed_at: new Date().toISOString(),
+    transcript: null,
+  });
+  db.close();
+  const folder = artifactDir(dir, 'clip');
+  await mkdir(folder, { recursive: true });
+  await writeFile(
+    path.join(folder, 'candidate-signals.json'),
+    JSON.stringify([{ start: 3, end: 5, source: 'visual_activity' }]),
+  );
+  const server = startServer(dir, 0);
+  await new Promise((resolve) =>
+    server.listening ? resolve() : server.once('listening', resolve),
+  );
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const response = await fetch(base + '/api/evidence/clip');
+    assert.deepEqual(await response.json(), {
+      duration: 20,
+      signals: [{ start: 3, end: 5, source: 'visual_activity' }],
+    });
+    assert.equal((await fetch(base + '/api/evidence/unknown')).status, 404);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test('dashboard can reset and reanalyze one clip while retaining its review observation', async () => {

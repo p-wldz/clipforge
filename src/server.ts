@@ -934,6 +934,19 @@ export function startServer(root: string, port: number, host = '127.0.0.1'): Das
         const file = path.join(artifactDir(root, parts[2]), 'sound-events.json');
         return send(res, 200, JSON.parse(await readFile(file, 'utf8').catch(() => '[]')));
       }
+      if (
+        parts[0] === 'api' &&
+        parts[1] === 'evidence' &&
+        parts[2] &&
+        parts.length === 3 &&
+        req.method === 'GET'
+      ) {
+        const clip = db.clip(parts[2]);
+        if (!clip) return send(res, 404, { error: 'Clip not found' });
+        const file = path.join(artifactDir(root, parts[2]), 'candidate-signals.json');
+        const signals = JSON.parse(await readFile(file, 'utf8').catch(() => '[]'));
+        return send(res, 200, { duration: clip.duration, signals: Array.isArray(signals) ? signals : [] });
+      }
       if (url.pathname === '/api/analysis/runs' && req.method === 'GET')
         return send(res, 200, db.runs());
       if (
