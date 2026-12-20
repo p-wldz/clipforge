@@ -1,6 +1,6 @@
 {
   "name": "clipforge",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "type": "module",
   "description": "Local-first CLI and dashboard for reviewing gameplay highlights and creating editable video montages",
   "keywords": [
