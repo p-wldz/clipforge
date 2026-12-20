@@ -92,9 +92,10 @@ See [RELEASING.md](RELEASING.md) for the executable pre-tag and post-publication
   avoid Apple Silicon hosted-runner capacity failures. Consequently, the current
   macOS archive is x64 only.
 - `.github/workflows/release-preflight.yml` is a manual, non-publishing release
-  gate. Before a tag is created, it checks the entered version against
-  `package.json`, runs the full CI gate, and creates and smoke-tests each archive
-  on the same runner matrix used by the publishing workflow.
+  gate and a pull-request gate for `main`. Before a tag is created, its manual
+  run checks the entered version against `package.json`; every run executes the
+  full CI gate and creates and smoke-tests each archive on the same runner matrix
+  used by the publishing workflow.
 
 ## Non-goals for the first publication
 

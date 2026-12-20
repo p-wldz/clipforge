@@ -1,6 +1,8 @@
 name: Release preflight
 
 on:
+  pull_request:
+    branches: [main]
   workflow_dispatch:
     inputs:
       release_tag:
@@ -31,6 +33,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run release:version:check
+        if: github.event_name == 'workflow_dispatch'
       - run: npm run ci
       - run: npm run release:archive
       - run: npm run release:archive:check

@@ -7,6 +7,8 @@
 3. From **Actions**, run **Release preflight** on `main`, entering the intended
    `v<package.json version>` as `release_tag`. It verifies the exact package,
    archive smoke test, and runner matrix without publishing anything.
+   The same archive checks run automatically for every pull request to `main`,
+   except tag validation because no immutable release tag exists before merge.
 4. Confirm the worktree is clean and the intended commit is on `main`.
 5. Create and push the matching immutable tag: `v<package.json version>`.
 
