@@ -1,20 +1,19 @@
 # Releasing Clipforge
 
-## Before tagging
+## Automated release flow
 
-1. Update `package.json` and add a concise entry under `Unreleased` in [`../CHANGELOG.md`](../CHANGELOG.md). Move it to the matching version heading.
-2. Run `npm run ci` and `npm run release:archive && npm run release:archive:check` locally.
-3. From **Actions**, run **Release preflight** on `main`, entering the intended
-   `v<package.json version>` as `release_tag`. It verifies the exact package,
-   archive smoke test, and runner matrix without publishing anything.
-   The same archive checks run automatically for every pull request to `main`,
-   except tag validation because no immutable release tag exists before merge.
-4. Confirm the worktree is clean and the intended commit is on `main`.
-5. Create and push the matching immutable tag: `v<package.json version>`.
+1. Every pull request to `main` must use [Conventional Commits](https://www.conventionalcommits.org/): `fix:` produces a patch, `feat:` a minor release, and `!` or `BREAKING CHANGE:` a major release. `docs:`, `test:`, `ci:`, `chore:`, and `refactor:` are valid but do not release by themselves.
+2. The PR runs CI, Commitlint, and the portable-archive preflight. No tag or package publication is created at this stage.
+3. After merge, **Prepare release** uses Release Please to create or update a Release PR with the calculated version and `CHANGELOG.md` entry.
+4. The generated Release PR receives the same checks. Merge it when the version and notes are correct. Release Please creates the immutable `v<version>` tag and GitHub Release; the tag workflows publish npm/GitHub Packages and attach portable archives.
+
+Before enabling the workflow, add a `RELEASE_PLEASE_TOKEN` repository secret. Use a GitHub App installation token or a fine-grained personal access token that can write repository contents and pull requests. It must not be the default `GITHUB_TOKEN`: tags created by that token do not trigger the downstream tag workflows.
+
+For a manual diagnostic run before a release, run **Release preflight** from Actions and enter the intended `v<package.json version>` value.
 
 ## Automated publication
 
-The tag starts two independent workflows:
+The Release Please tag starts two independent workflows:
 
 - `Publish npm package` runs the package gate through `prepublishOnly` and publishes with npm provenance.
 - `Publish portable archives` verifies each platform package, then attaches macOS, Linux, and Windows archives plus one combined `SHA256SUMS` file to the GitHub Release.

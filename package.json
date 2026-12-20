@@ -46,6 +46,7 @@
     "start": "node dist/cli.js",
     "format": "prettier --write \"src/**/*.{ts,js}\" \"tests/**/*.mjs\"",
     "format:check": "prettier --check \"src/**/*.{ts,js}\" \"tests/**/*.mjs\"",
+    "lint:commits": "commitlint",
     "typecheck": "tsc --noEmit",
     "test": "node --test --test-concurrency=1 tests/*.test.mjs",
     "package:check": "npm pack --dry-run",
@@ -59,6 +60,8 @@
     "node": ">=22.16.0"
   },
   "devDependencies": {
+    "@commitlint/cli": "^19.8.1",
+    "@commitlint/config-conventional": "^19.8.1",
     "@types/node": "^22.15.0",
     "prettier": "3.5.3",
     "tsx": "^4.20.0",

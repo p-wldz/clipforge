@@ -247,6 +247,8 @@ npm run ci
 
 See [AGENTS.md](AGENTS.md) for project constraints and [docs/DEVELOPMENT_SANDBOX.md](docs/DEVELOPMENT_SANDBOX.md) for safe local end-to-end testing.
 
+Pull-request commit messages follow [Conventional Commits](https://www.conventionalcommits.org/). Use `feat:` for a user-visible feature, `fix:` for a bug fix, and `type(scope): summary` where a scope improves clarity. CI validates the commits and Release Please turns eligible merged changes into a reviewable release PR and changelog entry.
+
 ## License
 
 [MIT](LICENSE)

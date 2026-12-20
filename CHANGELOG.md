@@ -7,6 +7,7 @@ semantic versioning; version tags are `v<package.json version>`.
 
 - Switched portable-release macOS builds to GitHub's Intel runner after repeated Apple Silicon hosted-runner capacity failures. The release archive is macOS x64 only until ARM64 builds can be restored reliably.
 - Added a manual, non-publishing release preflight that verifies the selected version, full CI gate, and portable archives on the release runner matrix before a tag is created.
+- Added automated Release Please release PRs and Conventional Commit validation for release notes and semantic versioning.
 
 ## 0.17.0
 
