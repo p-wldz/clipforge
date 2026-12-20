@@ -14,6 +14,9 @@ export interface FrameSample {
 export interface SceneChange {
   at: number;
 }
+export interface VisualActivity {
+  at: number;
+}
 export async function probe(file: string, signal?: AbortSignal): Promise<Metadata> {
   const { stdout } = await run(
     'ffprobe',
@@ -40,6 +43,7 @@ export async function frames(
   duration: number,
   maxWidth = 640,
   signal?: AbortSignal,
+  focusTimestamps: number[] = [],
 ) {
   await mkdir(targetDir, { recursive: true });
   // Keep a bounded artifact count while covering the entire source. Using the
@@ -47,8 +51,12 @@ export async function frames(
   const count = Math.min(30, Math.max(1, Math.ceil(duration / interval)));
   const sampleInterval = duration / count;
   const results: FrameSample[] = [];
-  for (let i = 0; i < count; i++) {
-    const t = Math.min(duration - 0.01, (i + 0.5) * sampleInterval);
+  const timestamps = [
+    ...Array.from({ length: count }, (_, i) => Math.min(duration - 0.01, (i + 0.5) * sampleInterval)),
+    ...focusTimestamps.map((t) => Math.max(0, Math.min(duration - 0.01, t))),
+  ].filter((t, index, all) => all.findIndex((other) => Math.abs(other - t) < 0.01) === index);
+  for (let i = 0; i < timestamps.length; i++) {
+    const t = timestamps[i]!;
     // Timestamp is part of the cache identity: a change in sampling coverage
     // must never relabel a previously cached image as a later moment.
     const output = path.join(
@@ -82,7 +90,7 @@ export async function frames(
     }
     results.push({ path: output, timestamp: t });
   }
-  return results;
+  return results.sort((a, b) => a.timestamp - b.timestamp);
 }
 export async function audioEvents(
   file: string,
@@ -158,13 +166,54 @@ export async function sceneChanges(
   return parseSceneChanges(String(stderr));
 }
 
+/**
+ * Finds bounded, low-threshold image changes. These are visual evidence only:
+ * they can be camera movement, an edit, UI animation, or gameplay action.
+ */
+export async function visualActivity(
+  file: string,
+  signal?: AbortSignal,
+): Promise<VisualActivity[]> {
+  const { stderr } = await run(
+    'ffmpeg',
+    [
+      '-hide_banner',
+      '-i',
+      file,
+      '-an',
+      '-vf',
+      "select='gt(scene,0.08)',showinfo",
+      '-f',
+      'null',
+      '-',
+    ],
+    { timeoutMs: 120000, signal },
+  );
+  return sampleVisualActivity(parseVisualActivity(String(stderr)), 60).map((at) => ({ at }));
+}
+
 export function parseSceneChanges(output: string): SceneChange[] {
+  return parseVisualActivity(output);
+}
+
+export function parseVisualActivity(output: string): VisualActivity[] {
   const seen = new Set<number>();
   for (const match of output.matchAll(/pts_time:([0-9.]+)/g)) {
     const at = Number(match[1]);
     if (Number.isFinite(at) && at >= 0) seen.add(Number(at.toFixed(3)));
   }
   return [...seen].sort((a, b) => a - b).map((at) => ({ at }));
+}
+
+/** Keep evidence and CPU/storage use bounded on visually noisy recordings. */
+export function sampleVisualActivity(events: VisualActivity[], limit = 12): number[] {
+  if (limit <= 0) return [];
+  if (limit === 1) return events.length ? [events[Math.floor(events.length / 2)]!.at] : [];
+  if (events.length <= limit) return events.map((event) => event.at);
+  return Array.from({ length: limit }, (_, index) => {
+    const position = Math.round((index * (events.length - 1)) / (limit - 1));
+    return events[position]!.at;
+  });
 }
 export async function saveJson(file: string, data: unknown) {
   await mkdir(path.dirname(file), { recursive: true });

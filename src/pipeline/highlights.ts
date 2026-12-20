@@ -18,7 +18,13 @@ export function padCandidateBoundary(
   };
 }
 export type CandidateSignal = Interval & {
-  source?: 'audio_activity' | 'volume_peak' | 'speech' | 'sound_event' | 'scene_change';
+  source?:
+    | 'audio_activity'
+    | 'volume_peak'
+    | 'speech'
+    | 'sound_event'
+    | 'scene_change'
+    | 'visual_activity';
 };
 const sourceLabels = {
   audio_activity: 'audio activity',
@@ -26,11 +32,13 @@ const sourceLabels = {
   speech: 'a speech window',
   sound_event: 'a sound-classifier event',
   scene_change: 'a scene change',
+  visual_activity: 'a visual-change observation',
 } as const;
 const sourceWeight = {
   audio_activity: 1,
   speech: 2,
   scene_change: 2,
+  visual_activity: 2,
   volume_peak: 3,
   sound_event: 4,
 } as const;
