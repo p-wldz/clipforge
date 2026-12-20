@@ -9,6 +9,14 @@ semantic versioning; version tags are `v<package.json version>`.
 - Added a manual, non-publishing release preflight that verifies the selected version, full CI gate, and portable archives on the release runner matrix before a tag is created.
 - Added automated Release Please release PRs and Conventional Commit validation for release notes and semantic versioning.
 
+## [0.17.0](https://github.com/p-wldz/clipforge/compare/v0.16.0...v0.17.0) (2026-12-20)
+
+
+### Features
+
+* measure dialogue quality and add local diarization ([caaf1a4](https://github.com/p-wldz/clipforge/commit/caaf1a43751d3f13813932dc8f650ea70200d9ef))
+* measure dialogue quality and add local diarization ([10c546c](https://github.com/p-wldz/clipforge/commit/10c546cd40c017848a79996f5dbaace229440157))
+
 ## 0.17.0
 
 - Added per-category recall to the local highlight-quality benchmark, so manually labelled dialogue and gameplay moments can be evaluated independently.
